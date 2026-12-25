@@ -48,6 +48,8 @@
                        decoration-danger="remaining_days &lt;= 0"
                        decoration-success="remaining_days &gt; 0"/>
                 <field name="virtual_remaining_days" sum="Total Available (Days)" optional="show"/>
+                <field name="current_leave_year" optional="show" widget="badge"/>
+                <field name="year_breakdown" optional="show"/>
                 <field name="allocated_hours" optional="hide" sum="Total Allocated (Hours)"/>
                 <field name="taken_hours" optional="hide" sum="Total Taken (Hours)"/>
                 <field name="remaining_hours" optional="hide" sum="Total Remaining (Hours)"/>

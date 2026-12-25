@@ -31,6 +31,47 @@ class HrLeaveBalanceReport(models.Model):
     virtual_remaining_days = fields.Float(string="Available (After Pending)", readonly=True, aggregator="sum")
     virtual_remaining_hours = fields.Float(string="Available Hours (After Pending)", readonly=True, aggregator="sum")
     closest_allocation_expire = fields.Date(string="Next Allocation Expiry", readonly=True)
+    current_leave_year = fields.Char(string="Using Leave Year", compute="_compute_year_breakdown")
+    year_breakdown = fields.Char(string="Yearly Breakdown", compute="_compute_year_breakdown")
+
+    @staticmethod
+    def _get_leave_year_label(dt):
+        if not dt:
+            return "No Date"
+        if dt.month >= 7:
+            return f"{dt.year}/{dt.year + 1}"
+        return f"{dt.year - 1}/{dt.year}"
+
+    def _compute_year_breakdown(self):
+        for rec in self:
+            allocs = self.env['hr.leave.allocation'].sudo().search([
+                ('employee_id', '=', rec.employee_id.id),
+                ('holiday_status_id', '=', rec.holiday_status_id.id),
+                ('state', '=', 'validate'),
+            ], order='date_from asc, id asc')
+            if not allocs:
+                rec.current_leave_year = False
+                rec.year_breakdown = ""
+                continue
+
+            by_year = {}
+            for a in allocs:
+                yr = self._get_leave_year_label(a.date_from)
+                by_year[yr] = by_year.get(yr, 0.0) + (a.number_of_days or 0.0)
+
+            taken_left = rec.taken_days or 0.0
+            parts = []
+            using_year = False
+            for yr, alloc_days in sorted(by_year.items()):
+                used = min(alloc_days, taken_left)
+                taken_left = max(0.0, taken_left - used)
+                rem = alloc_days - used
+                if rem > 0 and not using_year:
+                    using_year = yr
+                parts.append(f"{yr}: {alloc_days:g}d ({rem:g}d left)")
+
+            rec.current_leave_year = using_year or (sorted(by_year.keys())[-1] if by_year else False)
+            rec.year_breakdown = " | ".join(parts)
 
     def init(self):
         tools.drop_view_if_exists(self._cr, 'hr_leave_balance_report')
